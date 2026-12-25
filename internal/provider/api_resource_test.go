@@ -162,7 +162,7 @@ func TestFieldRules(t *testing.T) {
 		t.Fatal("reserved ID accepted")
 	}
 	m.Fields[1].ID = types.StringValue("image")
-	m.Fields[1].Kind = types.StringValue("media")
+	m.Fields[1].Kind = types.StringValue("unsupported")
 	if m.validate() == nil {
 		t.Fatal("unsupported kind accepted")
 	}

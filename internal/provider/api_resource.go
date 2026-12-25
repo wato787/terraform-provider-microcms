@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/wato787/terraform-provider-microcms/internal/client"
 )
@@ -36,12 +37,19 @@ func (*apiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *re
 	required := schema.StringAttribute{Required: true}
 	optional := schema.StringAttribute{Optional: true}
 	flag := schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false)}
+	field := schema.ListNestedBlock{NestedObject: schema.NestedBlockObject{Attributes: map[string]schema.Attribute{
+		"id": required, "name": required, "kind": required, "required": flag, "is_unique": flag, "description": optional, "initial_value": optional,
+		"reference":    schema.StringAttribute{Optional: true, Description: "Target API endpoint for relation or relationList."},
+		"options_json": schema.StringAttribute{Optional: true, Description: "Kind-specific microCMS options encoded with jsonencode."},
+	}}}
+	custom := schema.ListNestedBlock{NestedObject: schema.NestedBlockObject{
+		Attributes: map[string]schema.Attribute{"id": required, "name": required, "columns": schema.ListAttribute{Required: true, ElementType: types.ListType{ElemType: types.StringType}}},
+		Blocks:     map[string]schema.Block{"field": field},
+	}}
 	resp.Schema = schema.Schema{
-		Description: "A microCMS API with ordered text fields. Updates require an empty API. Remote deletion is unsupported.",
+		Description: "A microCMS API with ordered fields. Updates require an empty API. Remote deletion is unsupported.",
 		Attributes:  map[string]schema.Attribute{"name": required, "endpoint": required, "type": required},
-		Blocks: map[string]schema.Block{"field": schema.ListNestedBlock{NestedObject: schema.NestedBlockObject{Attributes: map[string]schema.Attribute{
-			"id": required, "name": required, "kind": required, "required": flag, "is_unique": flag, "description": optional, "initial_value": optional,
-		}}}},
+		Blocks:      map[string]schema.Block{"field": field, "custom_field": custom},
 	}
 }
 
@@ -125,6 +133,7 @@ func (r *apiResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 		resp.Diagnostics.AddError("Cannot read API", err.Error())
 		return
 	}
+	preserveOptions(&m, old)
 	resp.Diagnostics.Append(resp.State.Set(ctx, m)...)
 }
 
@@ -162,6 +171,7 @@ func (r *apiResource) write(ctx context.Context, plan tfsdk.Plan, old *apiModel,
 			diags.AddError("Cannot verify API before update", readErr.Error())
 			return
 		}
+		preserveOptions(&fresh, *old)
 		if !reflect.DeepEqual(*old, fresh) || !old.Type.Equal(m.Type) {
 			diags.AddError("Unsafe API update", "The API changed after planning or its type changed. Review a new plan.")
 			return
@@ -181,6 +191,7 @@ func (r *apiResource) write(ctx context.Context, plan tfsdk.Plan, old *apiModel,
 		diags.AddError("API saved but response unsupported", err.Error()+" Check the remote API before retrying.")
 		return
 	}
+	preserveOptions(&actual, m)
 	diags.Append(state.Set(ctx, actual)...)
 }
 

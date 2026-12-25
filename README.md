@@ -2,7 +2,7 @@
 
 microCMS の API 定義を Terraform で管理するための非公式・個人開発プロジェクトです。microCMS 公式とは関係ありません。公式版が登場した際はそちらを案内し、開発を終了する予定です。
 
-Phase 3 では [microcms_api](examples/resources/microcms_api/resource.tf) でテキストフィールドの API を作成・取得・更新・Import できます。データソースは未実装です。Terraform Registry 未公開です。
+Phase 4 では [microcms_api](examples/resources/microcms_api/resource.tf) で全15種のフィールドを定義し、API を作成・取得・更新・Import できます。データソースは未実装です。Terraform Registry 未公開です。
 
 ## 設定
 
@@ -33,9 +33,26 @@ MICROCMS_API_KEY=
 [Provider 設定](examples/provider/main.tf) と [Resource の例](examples/resources/microcms_api/resource.tf) を同じディレクトリに置きます。API 情報の取得に加え、作成・更新にはそれぞれ対応する権限が必要です。
 
 - `name`、`endpoint`、`type`（`list` または `object`）を指定します。作成後に type は変更できません。
-- 1個以上の `field` を表示順に定義します。`id`、`name`、`kind = "text"` が必須です。`required` と `is_unique` の既定値は false です。`description` と `initial_value` も指定できます。
+- 1個以上の `field` を表示順に定義します。`id`、`name`、`kind` が必須です。`required` と `is_unique` の既定値は false です。`description` を指定できます。`is_unique` はトップレベルの text 専用です。
 - [更新](https://document.microcms.io/management-api/put-apis) は下書きを含む保存済みコンテンツが0件のときに限ります。省略したフィールドは削除されます。未対応の設定や plan 後の変更を検出すると更新を中止します。最終確認と PUT の間は同時編集を避けてください。
 - API の削除は未対応です。`terraform destroy` はエラーになります。API を残して管理だけ終了する場合は構成から該当ブロックを外し、`terraform state rm microcms_api.notes` で State から外します。
+
+### フィールド設定
+
+[記事とカテゴリーの構成例](examples/fields/articles.tf) では API 間の依存関係と2列のカスタムフィールドを定義しています。新規作成には API 枠を2件使います。拡張フィールドの URL は利用するサービスに合わせて変更してください。
+
+| kind | 設定方法 |
+| --- | --- |
+| text / textArea | 文字列の初期値は `initial_value`。文字数や正規表現は `options_json` |
+| richEditorV2 | ツールバー、色、文字サイズ、カスタム class |
+| media / mediaList / file | 画像サイズ、複数画像の配置。file は対応プランのみ |
+| date / number / boolean | 日付表示、数値範囲、型に応じた初期値 |
+| select | `multipleSelect` と `selectItems`。各選択肢には差分を安定させるため英数字・ハイフン・アンダースコアからなる10文字の固定 ID を指定 |
+| relation / relationList | `reference = microcms_api.categories.endpoint`。自己参照は API 作成後に追加 |
+| iframe | `iframeUrl` に拡張フィールドの URL |
+| custom / repeater | `custom_field` ブロックの ID を `customFieldId` または `customFieldIds` で参照。列配置は `columns` に全メンバーを1回ずつ指定 |
+
+種別固有の設定は [公式の POST 仕様](https://document.microcms.io/management-api/post-apis) のプロパティ名で `options_json = jsonencode({ ... })` に渡します。文字列の初期値（text、textArea、media、file、date）は `initial_value`、数値・真偽値・配列は `options_json` 内の `initialValue` を使います。未指定の既定値は Import 時に省略します。明示的に既定値を指定すると、Import 直後に差分が出る場合があります。
 
 既存 API は対応する構成を記述してから endpoint を指定して取り込みます。意図しない変更がないか plan を確認してください。
 
