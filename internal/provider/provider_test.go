@@ -2,12 +2,15 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/wato787/terraform-provider-microcms/internal/client"
 )
 
 func TestConfigure(t *testing.T) {
@@ -55,11 +58,12 @@ func TestConfigure(t *testing.T) {
 					t.Fatal("key leaked")
 				}
 			}
+			want, _ := client.New(tc.want.serviceID, tc.want.apiKey)
 			if tc.want == (config{}) {
 				if !resp.Diagnostics.HasError() || resp.ResourceData != nil || resp.DataSourceData != nil {
 					t.Fatal("invalid configuration accepted")
 				}
-			} else if resp.Diagnostics.HasError() || resp.ResourceData != tc.want || resp.DataSourceData != tc.want {
+			} else if resp.Diagnostics.HasError() || !reflect.DeepEqual(resp.ResourceData, want) || resp.DataSourceData != resp.ResourceData {
 				t.Fatal("unexpected configuration")
 			}
 		})

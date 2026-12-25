@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -13,6 +12,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/wato787/terraform-provider-microcms/internal/client"
 )
 
 type microCMS struct{ version string }
@@ -42,9 +43,6 @@ func (*microCMS) Schema(_ context.Context, _ provider.SchemaRequest, resp *provi
 	}
 }
 
-// The service ID becomes a single DNS label in the management API hostname.
-var serviceLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
 func resolve(v types.String, attr, env string, d *diag.Diagnostics) string {
 	if v.IsUnknown() {
 		d.AddAttributeError(path.Root(attr), "Unknown provider setting", "Set "+attr+" to a known value before planning.")
@@ -71,17 +69,22 @@ func (*microCMS) Configure(ctx context.Context, req provider.ConfigureRequest, r
 		serviceID: resolve(m.ServiceID, "service_id", "MICROCMS_SERVICE_ID", &resp.Diagnostics),
 		apiKey:    resolve(m.APIKey, "api_key", "MICROCMS_API_KEY", &resp.Diagnostics),
 	}
-	if c.serviceID != "" && !serviceLabel.MatchString(c.serviceID) {
+	if c.serviceID != "" && !client.ValidServiceID(c.serviceID) {
 		resp.Diagnostics.AddAttributeError(path.Root("service_id"), "Invalid service ID", "Use a lowercase service ID without a URL or domain.")
 	}
-	if strings.ContainsAny(c.apiKey, " \t\r\n") {
-		resp.Diagnostics.AddAttributeError(path.Root("api_key"), "Invalid API key", "Remove whitespace from the API key.")
+	if c.apiKey != "" && !client.ValidKey(c.apiKey) {
+		resp.Diagnostics.AddAttributeError(path.Root("api_key"), "Invalid API key", "Use printable ASCII characters without spaces.")
 	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.ResourceData = c
-	resp.DataSourceData = c
+	api, err := client.New(c.serviceID, c.apiKey)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid microCMS configuration", err.Error())
+		return
+	}
+	resp.ResourceData = api
+	resp.DataSourceData = api
 }
 
 func (*microCMS) Resources(context.Context) []func() resource.Resource       { return nil }

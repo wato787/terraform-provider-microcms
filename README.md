@@ -2,7 +2,7 @@
 
 microCMS の API 定義を Terraform で管理するための非公式・個人開発プロジェクトです。microCMS 公式とは関係ありません。公式版が登場した際はそちらを案内し、開発を終了する予定です。
 
-Phase 1 では Provider の起動と認証情報の読み込みに対応しています。API 通信、リソース、データソースは未実装です。Terraform Registry には公開していません。
+Phase 2 まで実装済みです。Provider はマネジメント API クライアントを初期化します。Terraform のリソースとデータソースはまだありません。Terraform Registry 未公開です。
 
 ## 設定
 
@@ -14,6 +14,19 @@ Phase 1 では Provider の起動と認証情報の読み込みに対応して�
 | `api_key` | `MICROCMS_API_KEY` | マネジメント API キー。環境変数を推奨 |
 
 HCL の指定を優先し、省略時に環境変数を使います。キーをリポジトリに保存しないでください。現段階では Terraform がリソースを処理しないため、設定値の解決は Go テストで検証します。`terraform validate` では接続やキーの有効性は確認できません。
+
+## 接続確認（読み取り専用）
+
+マネジメント API の「API情報の取得」権限を有効にします。リポジトリ直下に Git 管理外の `.env` を作成し、次の値を引用符なしで指定します。
+
+```dotenv
+MICROCMS_SERVICE_ID=your-service-id
+MICROCMS_API_KEY=
+```
+
+キーを入力して保存し、`./scripts/check-connection.sh` を実行します。API 一覧を取得し、1件以上あれば先頭のスキーマも取得します。API の作成・変更は行いません。空でない環境変数が優先されます。`.env` を読むのはこのスクリプトのみです。Terraform から使う場合は環境変数を設定してください。
+
+[マネジメント API](https://document.microcms.io/management-api/introduction) の一覧・詳細取得、作成、更新を Go クライアントで扱います。作成と更新はモックでテストします。PUT は定義全体を置換するため、通信失敗時に自動再試行しません。
 
 ## 開発
 
