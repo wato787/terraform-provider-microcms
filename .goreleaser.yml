@@ -1,0 +1,27 @@
+version: 2
+project_name: terraform-provider-microcms
+builds:
+  - main: .
+    binary: '{{ .ProjectName }}_v{{ .Version }}'
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath, -mod=readonly]
+    ldflags:
+      - '-s -w -X main.version={{ .Version }}'
+    mod_timestamp: '{{ .CommitTimestamp }}'
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+archives:
+  - formats: [zip]
+    name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+    files:
+      - LICENSE
+      - README.md
+checksum:
+  algorithm: sha256
+  name_template: '{{ .ProjectName }}_{{ .Version }}_SHA256SUMS'
+snapshot:
+  version_template: '0.0.0-dev.g{{ .ShortCommit }}'
+release:
+  draft: true
+changelog:
+  disable: true

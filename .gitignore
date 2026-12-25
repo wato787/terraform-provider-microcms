@@ -8,3 +8,6 @@
 crash*.log
 /terraform-provider-microcms
 .DS_Store
+
+# GoReleaser
+/dist/
