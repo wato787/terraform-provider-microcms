@@ -1,0 +1,10 @@
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
+*.tfvars.json
+.env
+.env.*
+crash*.log
+/terraform-provider-microcms
+.DS_Store
