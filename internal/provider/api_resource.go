@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"reflect"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -19,6 +18,7 @@ import (
 )
 
 type apiClient interface {
+	ServiceID() string
 	ListAPIs(context.Context) ([]client.API, error)
 	GetSchema(context.Context, string) (client.Schema, error)
 	CreateAPI(context.Context, client.Definition) (client.Definition, error)
@@ -75,14 +75,23 @@ func (*apiResource) ValidateConfig(ctx context.Context, req resource.ValidateCon
 	}
 }
 
-func (*apiResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+func (r *apiResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		resp.Diagnostics.AddError("API deletion unavailable", "microCMS does not support deleting an API via the management API. Remove it manually and refresh, or use a removed block with destroy = false to stop managing it.")
+		return
+	}
+	r.bindService(ctx, resp.Private, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() || req.State.Raw.IsNull() {
 		return
 	}
 	var old, next apiModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &old)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &next)...)
-	if !resp.Diagnostics.HasError() && !next.Type.IsUnknown() && !old.Type.Equal(next.Type) {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	warnDestructiveChanges(old, next, &resp.Diagnostics)
+	if !next.Type.IsUnknown() && !old.Type.Equal(next.Type) {
 		resp.Diagnostics.AddAttributeError(path.Root("type"), "Cannot change API type", "microCMS does not allow switching between list and object.")
 	}
 }
@@ -119,6 +128,10 @@ func (r *apiResource) lookup(ctx context.Context, id string) (apiModel, error) {
 }
 
 func (r *apiResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	r.bindService(ctx, resp.Private, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	var old apiModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &old)...)
 	if resp.Diagnostics.HasError() {
@@ -138,10 +151,18 @@ func (r *apiResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 }
 
 func (r *apiResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	r.bindService(ctx, resp.Private, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	r.write(ctx, req.Plan, nil, &resp.State, &resp.Diagnostics)
 }
 
 func (r *apiResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	r.bindService(ctx, resp.Private, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	var old apiModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &old)...)
 	if resp.Diagnostics.HasError() {
@@ -171,9 +192,13 @@ func (r *apiResource) write(ctx context.Context, plan tfsdk.Plan, old *apiModel,
 			diags.AddError("Cannot verify API before update", readErr.Error())
 			return
 		}
-		preserveOptions(&fresh, *old)
-		if !reflect.DeepEqual(*old, fresh) || !old.Type.Equal(m.Type) {
+		if !equivalent(*old, fresh) || !old.Type.Equal(m.Type) {
 			diags.AddError("Unsafe API update", "The API changed after planning or its type changed. Review a new plan.")
+			return
+		}
+		if equivalent(fresh, m) {
+			// Terraform still needs to record the configured spelling of options_json.
+			diags.Append(state.Set(ctx, m)...)
 			return
 		}
 		saved, err = r.api.UpdateAPI(ctx, id, d)

@@ -21,6 +21,8 @@ type fakeAPI struct {
 	writes      int
 }
 
+func (f *fakeAPI) ServiceID() string { return "" }
+
 func (f *fakeAPI) ListAPIs(context.Context) ([]client.API, error) { return []client.API{f.d.API}, nil }
 
 func (f *fakeAPI) GetSchema(context.Context, string) (client.Schema, error) {

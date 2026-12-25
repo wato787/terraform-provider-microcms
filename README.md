@@ -2,7 +2,7 @@
 
 microCMS の API 定義を Terraform で管理するための非公式・個人開発プロジェクトです。microCMS 公式とは関係ありません。公式版が登場した際はそちらを案内し、開発を終了する予定です。
 
-Phase 4 では [microcms_api](examples/resources/microcms_api/resource.tf) で全15種のフィールドを定義し、API を作成・取得・更新・Import できます。データソースは未実装です。Terraform Registry 未公開です。
+Phase 5 では [microcms_api](examples/resources/microcms_api/resource.tf) で全15種のフィールドを定義し、API を作成・取得・更新・Import できます。データソースは未実装です。Terraform Registry 未公開です。
 
 ## 設定
 
@@ -26,7 +26,7 @@ MICROCMS_API_KEY=
 
 キーを入力して保存し、`./scripts/check-connection.sh` を実行します。API 一覧を取得し、1件以上あれば先頭のスキーマも取得します。API の作成・変更は行いません。空でない環境変数が優先されます。`.env` を読むのはこのスクリプトのみです。Terraform から使う場合は環境変数を設定してください。
 
-[マネジメント API](https://document.microcms.io/management-api/introduction) の一覧・詳細取得、作成、更新を Go クライアントで扱います。PUT は定義全体を置換するため、通信失敗時に自動再試行しません。
+[マネジメント API](https://document.microcms.io/management-api/introduction) の一覧・詳細取得、作成、更新を Go クライアントで扱います。GET が HTTP 429 を返した場合のみ最大2回再試行します。Retry-After が10秒を超えるときは待たずにエラーを返します。POST と PUT は自動再送しません。
 
 ## microcms_api
 
@@ -52,7 +52,14 @@ MICROCMS_API_KEY=
 | iframe | `iframeUrl` に拡張フィールドの URL |
 | custom / repeater | `custom_field` ブロックの ID を `customFieldId` または `customFieldIds` で参照。列配置は `columns` に全メンバーを1回ずつ指定 |
 
-種別固有の設定は [公式の POST 仕様](https://document.microcms.io/management-api/post-apis) のプロパティ名で `options_json = jsonencode({ ... })` に渡します。文字列の初期値（text、textArea、media、file、date）は `initial_value`、数値・真偽値・配列は `options_json` 内の `initialValue` を使います。未指定の既定値は Import 時に省略します。明示的に既定値を指定すると、Import 直後に差分が出る場合があります。
+種別固有の設定は [公式の POST 仕様](https://document.microcms.io/management-api/post-apis) のプロパティ名で `options_json = jsonencode({ ... })` に渡します。文字列の初期値（text、textArea、media、file、date）は `initial_value`、数値・真偽値・配列は `options_json` 内の `initialValue` を使います。未指定の既定値は Import 時に省略します。明示的に既定値を指定すると、Import 直後に差分が出る場合があります。JSON の書式や既定値の表現だけが異なる場合は、apply で State のみ更新し、PUT を省略します。
+
+### 更新時の安全対策
+
+- 作成・Import 時にサービス ID をリソースの非公開 State に記録します。API キーは記録しません。別サービスの同名 API への切り替えは拒否します。旧バージョンの State には識別情報がないため、最初に元のサービスを指定して `terraform apply -refresh-only` で記録してください。
+- フィールドの削除や kind 変更は対象 ID を plan で警告します。カスタム定義とその配下も対象です。警告は削除を禁止しないため、意図した変更か確認してください。API 自体の削除と list / object の切り替えは plan 段階で止めます。
+- apply 直前に一覧と詳細を再取得します。plan 後に変更された場合は古い plan を破棄し、管理画面と構成を確認して再度 plan してください。最終 GET から PUT までの変更は検出できません。
+- 詳細レスポンスの定義が不完全な場合や未対応の設定を検出した場合は処理を停止します。一覧に対象がなく、かつ詳細 GET が 404 の場合に限り、削除済みと判断します。
 
 既存 API は対応する構成を記述してから endpoint を指定して取り込みます。意図しない変更がないか plan を確認してください。
 

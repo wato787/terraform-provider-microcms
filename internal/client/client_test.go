@@ -82,7 +82,7 @@ func TestOperations(t *testing.T) {
 }
 
 func TestFailure(t *testing.T) {
-	for _, code := range []int{302, 400, 401, 403, 404, 409, 429, 500, 503} {
+	for _, code := range []int{302, 400, 401, 403, 404, 409, 500, 503} {
 		calls := 0
 		c := mock(t, func(*http.Request) (*http.Response, error) { calls++; return response(code, "fake-secret") })
 		_, err := c.ListAPIs(context.Background())

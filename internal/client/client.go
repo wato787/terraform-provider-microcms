@@ -10,17 +10,21 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 )
 
 type Client struct {
-	baseURL string
-	key     string
-	http    *http.Client
+	serviceID string
+	baseURL   string
+	key       string
+	http      *http.Client
 }
 
 var serviceLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 var keyPattern = regexp.MustCompile(`^[!-~]+$`)
+
+func (c *Client) ServiceID() string { return c.serviceID }
 
 func ValidServiceID(s string) bool { return serviceLabel.MatchString(s) }
 func ValidKey(s string) bool       { return keyPattern.MatchString(s) }
@@ -32,9 +36,10 @@ func New(serviceID, key string) (*Client, error) {
 		return nil, errors.New("invalid microCMS service ID or API key")
 	}
 	return &Client{
-		baseURL: "https://" + serviceID + ".microcms-management.io/api/v1/apis",
-		key:     key,
-		http:    defaultHTTPClient,
+		serviceID: serviceID,
+		baseURL:   "https://" + serviceID + ".microcms-management.io/api/v1/apis",
+		key:       key,
+		http:      defaultHTTPClient,
 	}, nil
 }
 
@@ -50,6 +55,38 @@ func (e *HTTPError) Error() string {
 }
 
 func (c *Client) request(ctx context.Context, method, suffix string, in, out any) error {
+	// Writes cannot be safely replayed after an ambiguous result.
+	for attempt := 0; ; attempt++ {
+		err := c.requestOnce(ctx, method, suffix, in, out)
+		var status *HTTPError
+		if method != http.MethodGet || attempt >= 2 || !errors.As(err, &status) || status.StatusCode != http.StatusTooManyRequests {
+			return err
+		}
+		delay := retryDelay(status.RetryAfter, attempt, time.Now())
+		if delay > 10*time.Second {
+			return err
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func retryDelay(header string, attempt int, now time.Time) time.Duration {
+	if seconds, err := strconv.ParseUint(header, 10, 32); err == nil {
+		return time.Duration(seconds) * time.Second
+	}
+	if deadline, err := http.ParseTime(header); err == nil && deadline.After(now) {
+		return deadline.Sub(now)
+	}
+	return time.Second << attempt
+}
+
+func (c *Client) requestOnce(ctx context.Context, method, suffix string, in, out any) error {
 	var body bytes.Buffer
 	if in != nil {
 		if err := json.NewEncoder(&body).Encode(in); err != nil {

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,11 +67,15 @@ func (c *Client) GetSchema(ctx context.Context, endpoint string) (Schema, error)
 	if !endpointPattern.MatchString(endpoint) {
 		return Schema{}, errors.New("invalid microCMS endpoint")
 	}
-	var s Schema
-	if err := c.request(ctx, http.MethodGet, "/"+endpoint, nil, &s); err != nil {
+	var raw json.RawMessage
+	if err := c.request(ctx, http.MethodGet, "/"+endpoint, nil, &raw); err != nil {
 		return Schema{}, err
 	}
-	if !s.valid() {
+	// A missing array or unrecognized top-level setting could be lost on PUT.
+	var s Schema
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&s) != nil || s.CustomFields == nil || !s.valid() {
 		return Schema{}, errors.New("invalid microCMS schema response")
 	}
 	return s, nil
