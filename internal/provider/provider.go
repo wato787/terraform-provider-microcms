@@ -90,4 +90,6 @@ func (*microCMS) Configure(ctx context.Context, req provider.ConfigureRequest, r
 func (*microCMS) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{newAPIResource}
 }
-func (*microCMS) DataSources(context.Context) []func() datasource.DataSource { return nil }
+func (*microCMS) DataSources(context.Context) []func() datasource.DataSource {
+	return []func() datasource.DataSource{newAPIDataSource, newAPIsDataSource}
+}

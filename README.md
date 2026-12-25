@@ -2,7 +2,7 @@
 
 microCMS の API 定義を Terraform で管理するための非公式・個人開発プロジェクトです。microCMS 公式とは関係ありません。公式版が登場した際はそちらを案内し、開発を終了する予定です。
 
-Phase 5 では [microcms_api](examples/resources/microcms_api/resource.tf) で全15種のフィールドを定義し、API を作成・取得・更新・Import できます。データソースは未実装です。Terraform Registry 未公開です。
+Phase 6 では [microcms_api](examples/resources/microcms_api/resource.tf) で全15種のフィールドを定義し、API を作成・取得・更新・Import できます。[データソース](examples/data-sources/read.tf) で既存 API の一覧・詳細も読み取れます。Terraform Registry 未公開です。
 
 ## 設定
 
@@ -28,7 +28,33 @@ MICROCMS_API_KEY=
 
 [マネジメント API](https://document.microcms.io/management-api/introduction) の一覧・詳細取得、作成、更新を Go クライアントで扱います。GET が HTTP 429 を返した場合のみ最大2回再試行します。Retry-After が10秒を超えるときは待たずにエラーを返します。POST と PUT は自動再送しません。
 
-## microcms_api
+## 既存 API の読み取り（Data Sources）
+
+「API情報の取得」権限で利用できます。既存 API を管理対象に加える必要はありません。取得した定義は Terraform の State に保存されます。
+
+```hcl
+data "microcms_apis" "all" {}
+
+data "microcms_api" "articles" {
+  endpoint = "articles"
+}
+
+output "endpoints" {
+  value = [for api in data.microcms_apis.all.apis : api.endpoint]
+}
+
+output "article_fields" {
+  value = [for field in data.microcms_api.articles.fields : field.id]
+}
+```
+
+- `microcms_apis` は引数不要です。`apis` に `endpoint`、`name`、`type` をエンドポイント昇順で返します。0件の場合は空リストです。各 API の詳細は取得しません。
+- `microcms_api` は `endpoint` が必須です。一覧と詳細を照合して `name`、`type`、`fields`、`custom_fields` を返します。一覧に対象がなければエラーになります。
+- `fields` は表示順を維持し、下記の Resource と同じ属性を持ちます。`options_json` は既定値を正規化した JSON 文字列です。設定がなければ null になります。`custom_fields` の各要素は `id`、`name`、`columns`、`fields` を持ちます。カスタム定義がなければ空リストです。
+
+[実行例](examples/data-sources) は `terraform plan -var='endpoint=articles'` のように既存のエンドポイントを指定します。Registry 未公開のため、下記のローカル起動手順でコピー元を `examples/data-sources/*.tf` に変更して利用してください。
+
+## microcms_api（Resource）
 
 [Provider 設定](examples/provider/main.tf) と [Resource の例](examples/resources/microcms_api/resource.tf) を同じディレクトリに置きます。API 情報の取得に加え、作成・更新にはそれぞれ対応する権限が必要です。
 

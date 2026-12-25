@@ -139,10 +139,10 @@ func TestMissing(t *testing.T) {
 	d, _ := sample().definition()
 	f := &fakeAPI{d: d, readErr: &client.HTTPError{StatusCode: 404}}
 	r := apiResource{api: f}
-	if _, err := r.lookup(t.Context(), "notes"); err == nil || errors.Is(err, errMissing) {
+	if _, err := lookupAPI(t.Context(), r.api, "notes", confirmMissing); err == nil || errors.Is(err, errMissing) {
 		t.Fatal("list and detail disagree")
 	}
-	if _, err := r.lookup(t.Context(), "absent"); !errors.Is(err, errMissing) {
+	if _, err := lookupAPI(t.Context(), r.api, "absent", confirmMissing); !errors.Is(err, errMissing) {
 		t.Fatal("expected missing API")
 	}
 }

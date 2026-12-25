@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -18,9 +17,8 @@ import (
 )
 
 type apiClient interface {
+	apiReader
 	ServiceID() string
-	ListAPIs(context.Context) ([]client.API, error)
-	GetSchema(context.Context, string) (client.Schema, error)
 	CreateAPI(context.Context, client.Definition) (client.Definition, error)
 	UpdateAPI(context.Context, string, client.Definition) (client.Definition, error)
 }
@@ -96,37 +94,6 @@ func (r *apiResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 	}
 }
 
-var errMissing = errors.New("API not found")
-
-func (r *apiResource) lookup(ctx context.Context, id string) (apiModel, error) {
-	var zero apiModel
-	list, err := r.api.ListAPIs(ctx)
-	if err != nil {
-		return zero, err
-	}
-	var match *client.API
-	for i := range list {
-		if list[i].Endpoint == id {
-			if match != nil {
-				return zero, errors.New("duplicate endpoint in API list")
-			}
-			match = &list[i]
-		}
-	}
-	s, err := r.api.GetSchema(ctx, id)
-	if err != nil {
-		var status *client.HTTPError
-		if match == nil && errors.As(err, &status) && status.StatusCode == http.StatusNotFound {
-			return zero, errMissing
-		}
-		return zero, err
-	}
-	if match == nil {
-		return zero, errors.New("API list and detail disagree; retry after checking the endpoint")
-	}
-	return fromDefinition(client.Definition{API: *match, Schema: s})
-}
-
 func (r *apiResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	r.bindService(ctx, resp.Private, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
@@ -137,7 +104,7 @@ func (r *apiResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	m, err := r.lookup(ctx, old.Endpoint.ValueString())
+	m, err := lookupAPI(ctx, r.api, old.Endpoint.ValueString(), confirmMissing)
 	if errors.Is(err, errMissing) {
 		resp.State.RemoveResource(ctx)
 		return
@@ -187,7 +154,7 @@ func (r *apiResource) write(ctx context.Context, plan tfsdk.Plan, old *apiModel,
 		saved, err = r.api.CreateAPI(ctx, d)
 	} else {
 		id := old.Endpoint.ValueString()
-		fresh, readErr := r.lookup(ctx, id)
+		fresh, readErr := lookupAPI(ctx, r.api, id, confirmMissing)
 		if readErr != nil {
 			diags.AddError("Cannot verify API before update", readErr.Error())
 			return
