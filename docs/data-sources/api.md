@@ -34,4 +34,4 @@ output "layouts" {
 | `fields` | 表示順のフィールド定義 |
 | `custom_fields` | `id`、`name`、`columns`、`fields` を持つカスタム定義のリスト。未定義なら空リスト |
 
-`fields` の各要素は [Resource の field](../resources/api.md) と同じ属性を持ちます。`id`、`name`、`kind`、`description`、`initial_value`、`reference`、`options_json` は文字列、`required` と `is_unique` は真偽値です。未設定の任意属性は null になり得ます。`options_json` は既定値を正規化しているため、生のレスポンスと異なる場合があります。参照するときは `try(jsondecode(field.options_json), {})` で未設定を扱えます。
+`fields` の各要素は [Resource の field ブロック](../resources/api.md#field-ブロック) と同じ属性を持ちます。`id`、`name`、`kind`、`description`、`initial_value`、`reference`、`options_json` は文字列、`required` と `is_unique` は真偽値です。未設定の任意属性は null になり得ます。`options_json` は既定値を正規化しているため、生のレスポンスと異なる場合があります。参照するときは `try(jsondecode(field.options_json), {})` で未設定を扱えます。
