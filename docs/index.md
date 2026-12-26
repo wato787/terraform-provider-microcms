@@ -12,7 +12,7 @@ terraform {
   required_providers {
     microcms = {
       source  = "wato787/microcms"
-      version = "0.1.0"
+      version = "0.1.1"
     }
   }
 }

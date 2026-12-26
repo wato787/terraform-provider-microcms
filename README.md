@@ -15,7 +15,7 @@ microCMS の API 定義を Terraform で管理する非公式 Provider です。
 
 ## GitHub Release からインストールする
 
-[GitHub Release v0.1.0](https://github.com/wato787/terraform-provider-microcms/releases/tag/v0.1.0) の ZIP を Terraform のローカルミラーからインストールできます。Terraform Registry には未公開です。Go は不要です。
+[GitHub Release v0.1.1](https://github.com/wato787/terraform-provider-microcms/releases/tag/v0.1.1) の ZIP を Terraform のローカルミラーからインストールできます。Terraform Registry には未公開です。Go は不要です。
 
 ### 1. Provider を指定する
 
@@ -26,7 +26,7 @@ terraform {
   required_providers {
     microcms = {
       source  = "wato787/microcms"
-      version = "0.1.0"
+      version = "0.1.1"
     }
   }
 }
@@ -44,7 +44,7 @@ provider "microcms" {}
 ```sh
 (
   set -eu
-  version=0.1.0
+  version=0.1.1
   target=darwin_arm64
   base="https://github.com/wato787/terraform-provider-microcms/releases/download/v$version"
   prefix="terraform-provider-microcms_${version}"
@@ -72,7 +72,7 @@ provider "microcms" {}
 
 </details>
 
-Windows では `windows_amd64` または `windows_arm64` の ZIP と `terraform-provider-microcms_0.1.0_SHA256SUMS` を Release から取得します。PowerShell で `Get-FileHash -Algorithm SHA256 <ZIPのパス>` を実行し、該当ファイルのハッシュと照合してください。一致したら `.terraform-mirror/registry.terraform.io/wato787/microcms` を作成し、ZIP を置きます。
+Windows では `windows_amd64` または `windows_arm64` の ZIP と `terraform-provider-microcms_0.1.1_SHA256SUMS` を Release から取得します。PowerShell で `Get-FileHash -Algorithm SHA256 <ZIPのパス>` を実行し、該当ファイルのハッシュと照合してください。一致したら `.terraform-mirror/registry.terraform.io/wato787/microcms` を作成し、ZIP を置きます。
 
 どの環境でも ZIP は展開せず、ファイル名も変更しません。
 
